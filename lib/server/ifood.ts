@@ -335,6 +335,7 @@ export async function desconectarIfood(restauranteId: string | number): Promise<
 // =====================================================================
 
 const ORDER = `${IFOOD_BASE}/order/v1.0`;
+const EVENTS = `${IFOOD_BASE}/events/v1.0`;
 
 // Token de aplicativo (client_credentials) — usado no ambiente de teste e
 // para escutar os eventos. Fica em memória com validade.
@@ -387,8 +388,8 @@ export type EventoIfood = {
 
 /** Busca novos eventos (pedidos novos, mudanças de status etc.). */
 export async function pollingEventos(token: string): Promise<EventoIfood[]> {
-  // Endpoint oficial do guia de implementação de Order.
-  const json = await getJson(`${ORDER}/orders:polling`, token);
+  // API de Eventos (merchant-api .../events/v1.0/events:polling).
+  const json = await getJson(`${EVENTS}/events:polling`, token);
   const lista: any[] = Array.isArray(json)
     ? json
     : Array.isArray(json?.events)
@@ -407,10 +408,10 @@ export async function reconhecerEventos(token: string, eventos: Array<{ id: stri
   if (!eventos.length) return;
   let r: Response;
   try {
-    r = await fetch(`${ORDER}/orders:acknowledgment`, {
+    r = await fetch(`${EVENTS}/events/acknowledgment`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ acknowledgedEventIds: eventos.map((e) => e.id) }),
+      body: JSON.stringify(eventos.map((e) => ({ id: e.id }))),
     });
   } catch (e) {
     throw new IfoodError(`Falha de rede no acknowledgment: ${(e as Error).message}`);
