@@ -68,12 +68,16 @@ export async function POST(req: NextRequest) {
     if (acao === "concluir") {
       const codigoManual = (validacao.data.codigo || "").trim().toUpperCase();
 
-      // Dois caminhos: (a) o lojista colou o código que o iFood deu a ele;
-      // (b) usamos o userCode que nós geramos (com verifier).
-      let codigoParaTrocar = codigoManual;
+      // O verifier SEMPRE vem do userCode que nós geramos (fica no pendente).
+      // O iFood, ao autorizar, devolve ao lojista um código de troca; esse
+      // código é trocado JUNTO com o nosso verifier.
+      const pend = await lerPendenteIfood(restauranteId);
+      let codigoParaTrocar: string;
       let verifier: string | undefined;
-      if (!codigoParaTrocar) {
-        const pend = await lerPendenteIfood(restauranteId);
+      if (codigoManual) {
+        codigoParaTrocar = codigoManual;
+        verifier = pend?.verifier; // pareia o código do iFood com o nosso verifier
+      } else {
         if (!pend) {
           return NextResponse.json(
             { success: false, error: "Gere o código de novo e autorize no iFood." },
