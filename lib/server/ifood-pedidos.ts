@@ -154,7 +154,9 @@ export async function ingerirPedidoIfood(
       total: m.total,
       total_pago: m.total,
       payment_method: m.payment_method,
-      payment_status: "paid",
+      // "approved" = pago/confirmado. É o status que a tela de pedidos exibe
+      // (pedido do iFood já vem pago).
+      payment_status: "approved",
       status: "pendente",
       confirmado: true,
       // origem externa
