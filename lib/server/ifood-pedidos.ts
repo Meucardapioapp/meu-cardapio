@@ -69,7 +69,12 @@ export function mapearPedidoIfood(order: any): PedidoMapeado {
     numero: ehEntrega ? String(end?.streetNumber ?? "") : "",
     complemento: ehEntrega ? String(end?.complement ?? "") : "",
     referencia: ehEntrega ? String(end?.reference ?? "") : "",
-    observacoes: String(order?.observations ?? order?.additionalInfo ?? ""),
+    observacoes:
+      typeof order?.observations === "string"
+        ? order.observations
+        : typeof order?.additionalInfo === "string"
+        ? order.additionalInfo
+        : "",
     itens: mapearItens(order?.items ?? []),
     subtotal: num(total?.subTotal),
     taxa_entrega: num(total?.deliveryFee),

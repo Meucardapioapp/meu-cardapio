@@ -426,3 +426,46 @@ export async function reconhecerEventos(token: string, eventos: Array<{ id: stri
 export async function detalhesPedido(token: string, orderId: string): Promise<any> {
   return getJson(`${ORDER}/orders/${encodeURIComponent(orderId)}`, token);
 }
+
+// --------- Mudança de status (avisa o iFood) ------------------------------
+/** Dispara uma ação de status no pedido (confirm, readyToPickup, dispatch…). */
+export async function acaoPedidoIfood(token: string, orderId: string, acao: string): Promise<void> {
+  let r: Response;
+  try {
+    r = await fetch(`${ORDER}/orders/${encodeURIComponent(orderId)}/${acao}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    });
+  } catch (e) {
+    throw new IfoodError(`Falha de rede (${acao}): ${(e as Error).message}`);
+  }
+  if (!r.ok && r.status !== 202) {
+    const t = await r.text().catch(() => "");
+    throw new IfoodError(`iFood ${acao} ${r.status}: ${t}`, r.status);
+  }
+}
+
+/**
+ * Traduz a mudança de status do nosso sistema para o iFood.
+ *  aceito   -> confirm
+ *  entrega  -> readyToPickup + dispatch (saiu p/ entrega)
+ *  (cancelamento tem fluxo próprio e é tratado à parte)
+ */
+export async function sincronizarStatusIfood(
+  restauranteId: string | number,
+  orderId: string | null | undefined,
+  statusInterno: string
+): Promise<void> {
+  if (!orderId) return;
+  const conexao = await tokenIfoodValido(restauranteId);
+  if (!conexao) return;
+  const token = conexao.accessToken;
+
+  if (statusInterno === "aceito") {
+    await acaoPedidoIfood(token, orderId, "confirm");
+  } else if (statusInterno === "entrega") {
+    // Para entrega própria: avisa pronto e depois despacha.
+    await acaoPedidoIfood(token, orderId, "readyToPickup").catch(() => {});
+    await acaoPedidoIfood(token, orderId, "dispatch").catch(() => {});
+  }
+}

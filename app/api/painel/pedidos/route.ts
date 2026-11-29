@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { erroInterno, getEquipeAutenticada, naoAutenticado } from "@/lib/server/auth";
 import { contabilizarPedido } from "@/lib/server/fidelidade";
 import { confirmarPedidoPagarme } from "@/lib/server/pix-confirmacao";
+import { sincronizarStatusIfood } from "@/lib/server/ifood";
 
 // Rede de segurança: se o aviso (webhook) da Pagar.me não chegar, o painel
 // confere os Pix pendentes direto na Pagar.me (no máximo a cada 30 s por restaurante).
@@ -161,7 +162,7 @@ export async function PATCH(req: NextRequest) {
       .update(mudancas)
       .eq("id", id)
       .eq("restaurante_id", dono.restaurante.id)
-      .select("id, status, payment_method, payment_status")
+      .select("id, status, payment_method, payment_status, origem, origem_id")
       .maybeSingle();
 
     // Banco ainda sem o SQL 14 (coluna entregue_em): grava só o status.
@@ -171,7 +172,7 @@ export async function PATCH(req: NextRequest) {
         .update({ status })
         .eq("id", id)
         .eq("restaurante_id", dono.restaurante.id)
-        .select("id, status, payment_method, payment_status")
+        .select("id, status, payment_method, payment_status, origem, origem_id")
         .maybeSingle());
     }
 
@@ -191,6 +192,13 @@ export async function PATCH(req: NextRequest) {
 
     // WhatsApp automático para o cliente (se o restaurante ligou).
     after(() => whatsappStatusPedido(data.id, status).catch(() => {}));
+
+    // Pedido do iFood: avisa o iFood da mudança (aceito -> confirm, etc.).
+    if ((data as any).origem === "ifood") {
+      after(() =>
+        sincronizarStatusIfood(dono.restaurante.id, (data as any).origem_id, status).catch(() => {})
+      );
+    }
 
     return NextResponse.json({ success: true, pedido: { id: data.id, status: data.status } });
   } catch (error) {
