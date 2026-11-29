@@ -445,11 +445,53 @@ export async function acaoPedidoIfood(token: string, orderId: string, acao: stri
   }
 }
 
+// --------- Cancelamento ---------------------------------------------------
+/** Motivos de cancelamento disponíveis para o pedido. */
+export async function motivosCancelamentoIfood(
+  token: string,
+  orderId: string
+): Promise<Array<{ codigo: string; descricao: string }>> {
+  const json = await getJson(
+    `${ORDER}/orders/${encodeURIComponent(orderId)}/cancellationReasons`,
+    token
+  );
+  const lista: any[] = Array.isArray(json) ? json : [];
+  return lista
+    .map((r) => ({
+      codigo: String(r?.cancelCodeId ?? r?.code ?? r?.cancellationCode ?? ""),
+      descricao: String(r?.description ?? r?.reason ?? ""),
+    }))
+    .filter((r) => r.codigo);
+}
+
+/** Solicita o cancelamento do pedido. */
+export async function cancelarPedidoIfood(
+  token: string,
+  orderId: string,
+  cancellationCode: string,
+  reason: string
+): Promise<void> {
+  let r: Response;
+  try {
+    r = await fetch(`${ORDER}/orders/${encodeURIComponent(orderId)}/requestCancellation`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: reason || "Cancelado pela loja", cancellationCode }),
+    });
+  } catch (e) {
+    throw new IfoodError(`Falha de rede (cancelamento): ${(e as Error).message}`);
+  }
+  if (!r.ok && r.status !== 202) {
+    const t = await r.text().catch(() => "");
+    throw new IfoodError(`iFood cancelamento ${r.status}: ${t}`, r.status);
+  }
+}
+
 /**
  * Traduz a mudança de status do nosso sistema para o iFood.
- *  aceito   -> confirm
- *  entrega  -> readyToPickup + dispatch (saiu p/ entrega)
- *  (cancelamento tem fluxo próprio e é tratado à parte)
+ *  aceito              -> confirm
+ *  entrega             -> readyToPickup + dispatch (saiu p/ entrega)
+ *  recusado/cancelado  -> consulta motivos e solicita cancelamento
  */
 export async function sincronizarStatusIfood(
   restauranteId: string | number,
@@ -467,5 +509,11 @@ export async function sincronizarStatusIfood(
     // Para entrega própria: avisa pronto e depois despacha.
     await acaoPedidoIfood(token, orderId, "readyToPickup").catch(() => {});
     await acaoPedidoIfood(token, orderId, "dispatch").catch(() => {});
+  } else if (statusInterno === "recusado" || statusInterno === "cancelado") {
+    const motivos = await motivosCancelamentoIfood(token, orderId).catch(() => []);
+    const motivo = motivos[0];
+    if (motivo) {
+      await cancelarPedidoIfood(token, orderId, motivo.codigo, motivo.descricao).catch(() => {});
+    }
   }
 }
