@@ -126,7 +126,7 @@ const GRUPOS_MENU: { titulo: string; itens: ItemMenu[] }[] = [
       { nome: "Endereço e retirada", link: "/admin/restaurante" },
       { nome: "Formas de pagamento", link: "/admin/pagamentos" },
       { nome: "Dados bancários (Pix online)", link: "/admin/dados-bancarios" },
-      { nome: "Pixel do Meta", link: "/admin/integracoes" },
+      { nome: "Integrações", link: "/admin/integracoes" },
     ],
   },
   {

@@ -131,8 +131,19 @@ function horaCurta(data: string) {
     : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-function minutosDesde(data: string) {
-  return Math.max(0, Math.floor((Date.now() - new Date(data).getTime()) / 60000));
+function tempoRelativo(data: string) {
+  const min = Math.max(0, Math.floor((Date.now() - new Date(data).getTime()) / 60000));
+  if (min < 1) return "agora";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.floor(min / 60);
+  const mRest = min % 60;
+  if (h < 24) return mRest ? `há ${h}h${String(mRest).padStart(2, "0")}m` : `há ${h}h`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `há ${d}d`;
+  const meses = Math.floor(d / 30);
+  if (meses < 12) return meses <= 1 ? "há 1 mês" : `há ${meses} meses`;
+  const anos = Math.floor(meses / 12);
+  return anos <= 1 ? "há 1 ano" : `há ${anos} anos`;
 }
 
 function BadgeStatus({ status, retirada }: { status: string; retirada: boolean }) {
@@ -484,7 +495,7 @@ export default function PedidosPage() {
               </p>
               <p className="text-xs text-zinc-500 mt-0.5 flex items-center gap-1">
                 <Clock3 size={12} /> {horaCurta(p.created_at)}
-                {novo && <span className="text-amber-700 font-semibold"> · há {minutosDesde(p.created_at)} min</span>}
+                {novo && <span className="text-amber-700 font-semibold"> · {tempoRelativo(p.created_at)}</span>}
               </p>
             </div>
             {!compacto && <BadgeStatus status={p.status} retirada={retirada} />}
