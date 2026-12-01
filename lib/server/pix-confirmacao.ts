@@ -2,7 +2,7 @@ import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { pagarme } from "@/lib/server/pagarme";
-import { contabilizarPedido } from "@/lib/server/fidelidade";
+import { contabilizarPedido, creditarCashback, debitarCashbackDoPedido } from "@/lib/server/fidelidade";
 import { lancarPedidoDoQr } from "@/lib/server/salao";
 import { avisarNovoPedido } from "@/lib/server/notificacoes";
 import { confirmarPixAssinatura } from "@/lib/server/assinatura";
@@ -69,6 +69,9 @@ export async function confirmarPedidoPagarme(orderId: string) {
 
     // Histórico do cliente, selo de fidelidade e uso do cupom.
     await contabilizarPedido(pedido.id, true, { pedidoNovo: true });
+    // Cashback: desconta o que o cliente usou e credita o que ganhou.
+    await debitarCashbackDoPedido(pedido.id);
+    await creditarCashback(pedido.id);
     // Pix pago pelo QR Code da mesa: entra na comanda como valor já pago.
     await lancarPedidoDoQr(pedido.id);
 

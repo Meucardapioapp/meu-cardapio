@@ -140,6 +140,7 @@ function FormularioProduto() {
 
   const [carregando, setCarregando] = useState(Boolean(idCarregar));
   const [salvando, setSalvando] = useState(false);
+  const [limiteModal, setLimiteModal] = useState<{ limite: number; limitePago: number; trial: boolean } | null>(null);
 
   const [nome, setNome] = useState("");
   const [descricao, setDescricao] = useState("");
@@ -557,6 +558,11 @@ function FormularioProduto() {
       window.location.href = "/admin/produtos";
     } catch (e: any) {
       console.error(e);
+      if (e?.codigo === "LIMITE_PRODUTOS") {
+        setLimiteModal({ limite: e.limite, limitePago: e.limitePago, trial: Boolean(e.trial) });
+        setSalvando(false);
+        return;
+      }
       toast.error(e instanceof ErroParaMostrar || e?.message?.startsWith("Não foi") ? e.message : "Não foi possível salvar. Tente de novo.");
       setSalvando(false);
     }
@@ -1213,6 +1219,46 @@ function FormularioProduto() {
         />
       )}
 
+      {limiteModal && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4" onClick={() => setLimiteModal(null)}>
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#6D1F2F]/10 text-3xl">🚀</div>
+            {limiteModal.trial ? (
+              <>
+                <h3 className="mt-4 text-xl font-black text-zinc-900">Você caprichou no cardápio! 🎉</h3>
+                <p className="mt-2 text-zinc-600">
+                  Você atingiu o limite de <strong>{limiteModal.limite} produtos</strong> do período gratuito.
+                </p>
+                <p className="mt-2 text-zinc-600">
+                  Assine o plano e aumente para até <strong>{limiteModal.limitePago} produtos</strong> — e ainda garante seu cardápio no ar sem prazo.
+                </p>
+                <div className="mt-6 flex flex-col gap-2">
+                  <a
+                    href="/admin/plano"
+                    className="h-12 rounded-xl bg-[#6D1F2F] text-white font-bold flex items-center justify-center gap-2"
+                  >
+                    Assinar e liberar mais produtos
+                  </a>
+                  <button type="button" onClick={() => setLimiteModal(null)} className="h-11 rounded-xl font-semibold text-zinc-500">
+                    Agora não
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="mt-4 text-xl font-black text-zinc-900">Limite de produtos atingido</h3>
+                <p className="mt-2 text-zinc-600">
+                  Sua conta chegou ao limite de <strong>{limiteModal.limite} produtos</strong>. Se precisar de mais, fale com a gente.
+                </p>
+                <button type="button" onClick={() => setLimiteModal(null)} className="mt-6 h-12 w-full rounded-xl bg-[#6D1F2F] text-white font-bold">
+                  Entendi
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       <style>{`
         .campo { width: 100%; height: 44px; border: 1px solid #e4e4e7; border-radius: 12px; padding: 0 12px; font-size: 16px; background: #fff; outline: none; }
         textarea.campo { height: auto; padding: 10px 12px; }
@@ -1273,6 +1319,16 @@ async function enviarProduto(corpo: unknown, restauranteId: string, nome: string
 
     const d = await resposta.json().catch(() => null);
     if (resposta.ok && d?.success) return;
+    if (d?.code === "LIMITE_PRODUTOS") {
+      const err = new ErroParaMostrar(d.error || "Limite de produtos atingido.") as ErroParaMostrar & {
+        codigo?: string; limite?: number; limitePago?: number; trial?: boolean;
+      };
+      err.codigo = "LIMITE_PRODUTOS";
+      err.limite = Number(d.limite) || 0;
+      err.limitePago = Number(d.limitePago) || 0;
+      err.trial = Boolean(d.trial);
+      throw err;
+    }
     throw new ErroParaMostrar(d?.error || "Não foi possível salvar. Tente de novo.");
   }
 }

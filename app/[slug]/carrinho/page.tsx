@@ -10,6 +10,7 @@ import ProductModal, { semEscolhas } from "../../components/ProductModal";
 import { agoraNoFuso, statusDaLoja } from "@/lib/horario";
 import { paraUF } from "@/lib/uf";
 import { precoAPartirDe, reais } from "@/lib/dinheiro";
+import { calcularCashback, type ProgramaFidelidade } from "@/lib/fidelidade";
 import { formatarTelefone, telefoneValido } from "@/lib/validacoes";
 import {
   conferirComCardapio,
@@ -35,6 +36,7 @@ export default function CarrinhoPage() {
   const [telefone, setTelefone] = useState("");
   const [erros, setErros] = useState<{ nome?: string; telefone?: string; geral?: string }>({});
   const [produtoAberto, setProdutoAberto] = useState<any>(null);
+  const [cbPrograma, setCbPrograma] = useState<ProgramaFidelidade | null>(null);
 
   useEffect(() => {
     setCart(lerCarrinho(slug));
@@ -137,7 +139,17 @@ export default function CarrinhoPage() {
   const pedidoMinimo = Number(aparencia?.pedido_minimo || 0);
   const taxaMinima: number | null = dados?.taxaMinima ?? null;
 
+  useEffect(() => {
+    const id = restaurante?.id;
+    if (!id) return;
+    fetch(`/api/fidelidade?restauranteId=${encodeURIComponent(String(id))}`)
+      .then((r) => r.json())
+      .then((d) => { if (d?.programa?.cashbackAtivo) setCbPrograma(d.programa); })
+      .catch(() => {});
+  }, [restaurante?.id]);
+
   const subtotal = totalCarrinho(cart);
+  const cashbackGanho = cbPrograma?.cashbackAtivo ? calcularCashback(cbPrograma, subtotal) : 0;
   const qtd = quantidadeCarrinho(cart);
   const faltaMinimo = !mesa && pedidoMinimo > 0 && subtotal < pedidoMinimo ? pedidoMinimo - subtotal : 0;
 
@@ -453,6 +465,14 @@ export default function CarrinhoPage() {
                   <p className="mt-1.5 text-xs text-zinc-600">
                     Faltam <strong>{reais(faltaMinimo)}</strong> para o pedido mínimo de {reais(pedidoMinimo)}
                   </p>
+                </div>
+              )}
+              {cashbackGanho > 0 && (
+                <div className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2">
+                  <span className="text-lg">💰</span>
+                  <span className="text-xs text-emerald-900">
+                    Você vai ganhar <strong>{reais(cashbackGanho)}</strong> de cashback para o próximo pedido!
+                  </span>
                 </div>
               )}
             </div>

@@ -270,8 +270,21 @@ function etapaAtual() {
                 corPrincipal,
             }}
           >
-           #{pedido.numero_pedido ?? pedido.id} 
+           #{pedido.numero_pedido ?? pedido.id}
           </div>
+
+          {Number(pedido.cashback_ganho) > 0 && (
+            <div className="mt-4 mx-auto max-w-sm flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3">
+              <span className="text-2xl">💰</span>
+              <span className="text-sm text-emerald-900 text-left">
+                Você ganhou{" "}
+                <strong>
+                  {Number(pedido.cashback_ganho).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                </strong>{" "}
+                de cashback! Use no seu próximo pedido.
+              </span>
+            </div>
+          )}
         </div>
 
         {pedido.pagamento_dividido && (

@@ -70,9 +70,15 @@ export default function EntregaIfood({
     try {
       const d = await chamar("cotar");
       if (d) {
-        setCotacao(d.cotacao);
-        if (!d.cotacao?.disponivel) {
-          toast.error(d.cotacao?.motivoIndisponivel || "Sem entregador iFood para este endereço.");
+        const cot = d.cotacao;
+        // Em homologação (iFood ainda não liberou): mostra "em breve", sem erro.
+        if (cot && !cot.disponivel && /homologa|breve/i.test(cot.motivoIndisponivel || "")) {
+          setIndisponivel(true);
+          return;
+        }
+        setCotacao(cot);
+        if (!cot?.disponivel) {
+          toast.error(cot?.motivoIndisponivel || "Sem entregador iFood para este endereço.");
         }
       }
     } catch (e: any) {
@@ -167,9 +173,10 @@ export default function EntregaIfood({
       ) : cancelada ? (
         <p className="text-sm text-zinc-500 mt-2">Entrega iFood cancelada para este pedido.</p>
       ) : indisponivel ? (
-        <p className="text-sm text-zinc-500 mt-2">
-          A Entrega pelo iFood ainda está em homologação e será liberada em breve.
-        </p>
+        <div className="mt-2 rounded-xl bg-zinc-50 border border-zinc-200 px-3 py-2.5">
+          <p className="text-sm font-semibold text-zinc-700">🛵 Em breve estará disponível</p>
+          <p className="text-xs text-zinc-500 mt-0.5">A Entrega pelo iFood está sendo liberada e logo você poderá chamar um entregador parceiro por aqui.</p>
+        </div>
       ) : cotacao ? (
         /* Cotação feita: mostra preço e confirma */
         <div className="mt-2">

@@ -19,7 +19,7 @@ import {
   TicketPercent,
   X,
 } from "lucide-react";
-import { normalizarCodigoCupom, type ProgramaFidelidade } from "@/lib/fidelidade";
+import { calcularCashback, normalizarCodigoCupom, type ProgramaFidelidade } from "@/lib/fidelidade";
 import { FaPix } from "react-icons/fa6";
 import { agoraNoFuso, statusDaLoja } from "@/lib/horario";
 import { paraUF } from "@/lib/uf";
@@ -130,6 +130,8 @@ export default function PagamentoPage() {
   const [programa, setPrograma] = useState<ProgramaFidelidade | null>(null);
   const [premioDisponivel, setPremioDisponivel] = useState(false);
   const [usarPremio, setUsarPremio] = useState(false);
+  const [cashbackSaldo, setCashbackSaldo] = useState(0);
+  const [usarCashback, setUsarCashback] = useState(false);
 
   const [cupomTexto, setCupomTexto] = useState("");
   const [cupom, setCupom] = useState<{ codigo: string; desconto: number } | null>(null);
@@ -218,6 +220,7 @@ export default function PagamentoPage() {
       if (fidelidade?.programa) {
         setPrograma(fidelidade.programa);
         setPremioDisponivel(Boolean(fidelidade.cliente?.premioDisponivel));
+        setCashbackSaldo(Number(fidelidade.cliente?.cashbackSaldo || 0));
       }
 
       setCarregando(false);
@@ -237,7 +240,16 @@ export default function PagamentoPage() {
     usarPremio && premioEmDinheiro
       ? Math.min(Number(programa?.valorDesconto || 0), Math.max(subtotal + taxaEntrega - descontoCupom, 0))
       : 0;
-  const total = Math.max(subtotal + taxaEntrega - descontoCupom - descontoFiel, 0);
+  const cashbackDisponivel = Boolean(
+    programa?.cashbackAtivo && cashbackSaldo > 0 && cashbackSaldo >= Number(programa?.cashbackMinResgate || 0)
+  );
+  const descontoCashback =
+    usarCashback && cashbackDisponivel
+      ? Math.round(Math.min(cashbackSaldo, Math.max(subtotal + taxaEntrega - descontoCupom - descontoFiel, 0)) * 100) / 100
+      : 0;
+  const total = Math.max(subtotal + taxaEntrega - descontoCupom - descontoFiel - descontoCashback, 0);
+  // Quanto o cliente VAI GANHAR de cashback com este pedido (para o próximo).
+  const cashbackGanho = programa?.cashbackAtivo ? calcularCashback(programa, subtotal) : 0;
 
   async function aplicarCupom() {
     const codigo = normalizarCodigoCupom(cupomTexto);
@@ -395,6 +407,8 @@ export default function PagamentoPage() {
           ...(pagamentos ? { pagamentos } : {}),
           trocoPara: valorDinheiro > 0 && precisaTroco ? trocoNumero : null,
           usarPremioFidelidade: usarPremio,
+          usarCashback: usarCashback && cashbackDisponivel,
+          cashbackUsar: descontoCashback,
           cupom: cupom?.codigo || "",
           clienteToken,
           itens: carrinho.map((item) => ({
@@ -857,6 +871,39 @@ export default function PagamentoPage() {
           </label>
         )}
 
+        {/* Cashback acumulado */}
+        {cashbackDisponivel && (
+          <label
+            className="mt-4 block rounded-2xl border-2 bg-white p-4 cursor-pointer"
+            style={{ borderColor: usarCashback ? corPrincipal : "#E5E7EB" }}
+          >
+            <span className="flex items-center gap-3">
+              <span className="text-2xl shrink-0">💰</span>
+              <span className="flex-1">
+                <span className="block font-bold">
+                  Você tem <span style={{ color: corPrincipal }}>{reais(cashbackSaldo)}</span> de cashback
+                </span>
+                <span className="block text-sm text-zinc-600">
+                  {usarCashback
+                    ? <>Usando <strong>{reais(descontoCashback)}</strong> neste pedido.</>
+                    : <>Marque para abater no total agora.</>}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={usarCashback}
+                onChange={(e) => setUsarCashback(e.target.checked)}
+                className="w-6 h-6"
+              />
+            </span>
+            {!usarCashback && (
+              <span className="block mt-2 text-xs text-zinc-500">
+                Se preferir, guarde o cashback para o próximo pedido.
+              </span>
+            )}
+          </label>
+        )}
+
         {/* Cupom */}
         <div className="mt-4 rounded-2xl bg-white border p-4">
           {cupom ? (
@@ -982,6 +1029,13 @@ export default function PagamentoPage() {
             </div>
           )}
 
+          {descontoCashback > 0 && (
+            <div className="flex justify-between mb-2 text-green-700 font-semibold">
+              <span>Cashback</span>
+              <span>- {reais(descontoCashback)}</span>
+            </div>
+          )}
+
           <hr className="my-3" />
 
           <div className="flex justify-between items-center">
@@ -990,6 +1044,15 @@ export default function PagamentoPage() {
               {reais(total)}
             </span>
           </div>
+
+          {cashbackGanho > 0 && (
+            <div className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5">
+              <span className="text-xl">💰</span>
+              <span className="text-sm text-emerald-900">
+                Você vai ganhar <strong>{reais(cashbackGanho)}</strong> de cashback neste pedido para usar no próximo!
+              </span>
+            </div>
+          )}
 
           <div className="flex items-center justify-center gap-2 mt-5 text-zinc-500 text-sm">
             <ShieldCheck size={16} />

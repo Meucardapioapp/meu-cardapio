@@ -38,11 +38,17 @@ export async function GET(req: NextRequest) {
         .limit(50),
       supabaseAdmin
         .from("cliente_fidelidade")
-        .select("selos, desconto_disponivel, ultimo_resgate, restaurante_id")
+        .select("selos, desconto_disponivel, ultimo_resgate, restaurante_id, cashback_saldo, cashback_expira_em")
         .eq("cliente_id", cliente.id)
         .eq("restaurante_id", cliente.restaurante_id)
         .maybeSingle(),
     ]);
+
+    // Saldo de cashback já descontando o que expirou.
+    const expiraEm: string | null = (fidelidade as any)?.cashback_expira_em ?? null;
+    let cashbackSaldo = Number((fidelidade as any)?.cashback_saldo || 0);
+    if (expiraEm && new Date(expiraEm).getTime() < Date.now()) cashbackSaldo = 0;
+    cashbackSaldo = Math.round(Math.max(cashbackSaldo, 0) * 100) / 100;
 
     return NextResponse.json({
       success: true,
@@ -51,6 +57,8 @@ export async function GET(req: NextRequest) {
       enderecos: enderecos ?? [],
       pedidos: pedidos ?? [],
       fidelidade: fidelidade ?? null,
+      cashbackSaldo,
+      cashbackExpiraEm: expiraEm,
     });
   } catch (error) {
     console.error("[cliente/me]", error);

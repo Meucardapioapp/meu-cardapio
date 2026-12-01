@@ -9,7 +9,14 @@ import {
   pedidoMinimo,
   proximoNumeroPedido,
 } from "@/lib/server/pedido";
-import { contabilizarPedido, getProgramaFidelidade, getSelosCliente } from "@/lib/server/fidelidade";
+import {
+  contabilizarPedido,
+  creditarCashback,
+  debitarCashback,
+  getCashbackCliente,
+  getProgramaFidelidade,
+  getSelosCliente,
+} from "@/lib/server/fidelidade";
 import { CupomInvalidoError, aplicarCupom } from "@/lib/server/cupom";
 import { getOperacao } from "@/lib/server/operacao";
 import { agoraNoFuso, lojaAbertaAgora } from "@/lib/horario";
@@ -239,7 +246,7 @@ export async function POST(req: NextRequest) {
       const programa = await getProgramaFidelidade(restauranteId);
       const { selos } = await getSelosCliente(cliente.id, restauranteId);
 
-      if (programa && selos >= programa.pedidosNecessarios) {
+      if (programa && programa.ativo && selos >= programa.pedidosNecessarios) {
         // Evita usar o mesmo prêmio em dois Pix abertos ao mesmo tempo.
         const { count: emAberto } = await supabaseAdmin
           .from("pedidos")
@@ -267,8 +274,26 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // ---------- cashback (abater do saldo acumulado do cliente) ----------
+    let descontoCashback = 0;
+    const querCashback = body.usarCashback === true || Number(body.cashbackUsar) > 0;
+
+    if (querCashback && donoDaConta && !clienteNovo) {
+      const programaCb = await getProgramaFidelidade(restauranteId);
+      if (programaCb?.cashbackAtivo) {
+        const { saldo } = await getCashbackCliente(cliente.id, restauranteId);
+        if (saldo > 0 && saldo >= (programaCb.cashbackMinResgate || 0)) {
+          const restante = Math.max(subtotal + taxaEntrega - descontoCupom - descontoFidelidade, 0);
+          const pedido = Number(body.cashbackUsar) > 0 ? Number(body.cashbackUsar) : saldo;
+          descontoCashback = Math.round(Math.min(pedido, saldo, restante) * 100) / 100;
+        }
+      }
+    }
+
     const total =
-      Math.round(Math.max(subtotal + taxaEntrega - descontoCupom - descontoFidelidade, 0) * 100) / 100;
+      Math.round(
+        Math.max(subtotal + taxaEntrega - descontoCupom - descontoFidelidade - descontoCashback, 0) * 100
+      ) / 100;
 
     // ---------- pagamento dividido (mais de uma forma no mesmo pedido) ----------
     let parcelas: ParcelaPagamento[] = [];
@@ -345,6 +370,7 @@ export async function POST(req: NextRequest) {
         status: "pendente",
         confirmado: metodo !== "pix",
         desconto_fidelidade: descontoFidelidade,
+        ...(descontoCashback > 0 ? { desconto_cashback: descontoCashback } : {}),
         troco_para: trocoPara,
         // Pagamento dividido (só vai quando usado; funciona mesmo antes do SQL 29).
         ...(dividido ? { pagamento_dividido: true, pagamentos: parcelas } : {}),
@@ -365,6 +391,9 @@ export async function POST(req: NextRequest) {
     // Pix só conta (histórico, selo e cupom) quando for pago (webhook).
     if (metodo !== "pix") {
       await contabilizarPedido(pedido.id, true, { pedidoNovo: true });
+      // Cashback: desconta o que o cliente usou e credita o que ganhou.
+      if (descontoCashback > 0) await debitarCashback(cliente.id, restauranteId, descontoCashback);
+      await creditarCashback(pedido.id);
       // QR Code da mesa: o pedido entra direto na comanda da mesa (área Restaurante).
       if (mesa) await lancarPedidoDoQr(pedido.id);
       // Notificação no celular do restaurante (Pix avisa quando for pago).

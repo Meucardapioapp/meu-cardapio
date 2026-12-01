@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { getProgramaFidelidade, getSelosCliente } from "@/lib/server/fidelidade";
+import { getCashbackCliente, getProgramaFidelidade, getSelosCliente } from "@/lib/server/fidelidade";
 import { tokenDoCliente } from "@/lib/server/cliente-token";
 import { limitar } from "@/lib/server/rate-limit";
 
@@ -39,9 +39,11 @@ export async function GET(req: NextRequest) {
 
       if (data) {
         const { selos } = await getSelosCliente(String(data.id), restauranteId);
+        const { saldo: cashbackSaldo } = await getCashbackCliente(String(data.id), restauranteId);
         cliente = {
           selos,
           premioDisponivel: selos >= programa.pedidosNecessarios,
+          cashbackSaldo,
         };
       }
     }

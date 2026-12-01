@@ -65,13 +65,13 @@ export async function GET(req: NextRequest) {
 
 const esquemaCupom = z
   .object({
-    codigo: z.string(),
+    codigo: z.string().max(40),
     tipo: z.enum(["percentual", "valor"]),
     valor: z.number().positive().max(10000),
     pedidoMinimo: z.number().min(0).max(100000).optional().default(0),
     limiteUsos: z.number().int().positive().max(1000000).nullable().optional().default(null),
     usoUnicoPorCliente: z.boolean().optional().default(false),
-    validoAte: z.string().nullable().optional().default(null),
+    validoAte: z.string().max(40).nullable().optional().default(null),
     ativo: z.boolean().optional().default(true),
   })
   .refine((d) => d.tipo !== "percentual" || d.valor <= 100, {

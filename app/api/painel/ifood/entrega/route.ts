@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { erroInterno, getEquipeAutenticada, naoAutenticado } from "@/lib/server/auth";
+import { limitar } from "@/lib/server/rate-limit";
 import {
   cotarEntrega,
   solicitarEntregador,
@@ -28,6 +29,11 @@ export async function POST(req: NextRequest) {
   try {
     const dono = await getEquipeAutenticada(req);
     if (!dono) return naoAutenticado();
+
+    // Evita spam de chamadas à API externa do iFood.
+    if (!(await limitar(req, "painel-ifood-entrega", 60, 60))) {
+      return NextResponse.json({ success: false, error: "Muitas tentativas. Aguarde um pouco." }, { status: 429 });
+    }
 
     if (!entregaIfoodAtiva()) {
       return NextResponse.json(

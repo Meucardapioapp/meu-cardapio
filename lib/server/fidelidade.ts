@@ -1,7 +1,7 @@
 import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { textoDoPremio, type ProgramaFidelidade } from "@/lib/fidelidade";
+import { calcularCashback, textoDoPremio, type ProgramaFidelidade } from "@/lib/fidelidade";
 
 /** Programa de fidelidade do restaurante (null = não existe ou está desligado). */
 export async function getProgramaFidelidade(
@@ -28,7 +28,8 @@ export async function getProgramaFidelidade(
 
   if (error) throw error;
   if (!data) return null;
-  if (!data.ativo && !mesmoDesligado) return null;
+  // Programa existe se selos OU cashback estiverem ligados.
+  if (!data.ativo && !data.cashback_ativo && !mesmoDesligado) return null;
 
   const programa: ProgramaFidelidade = {
     ativo: Boolean(data.ativo),
@@ -37,6 +38,12 @@ export async function getProgramaFidelidade(
     valorDesconto: Number(data.valor_desconto || 0),
     premioDescricao: String(data.premio_descricao || "").trim(),
     textoPremio: "",
+    cashbackAtivo: Boolean(data.cashback_ativo),
+    cashbackTipo: data.cashback_tipo === "valor" ? "valor" : "percentual",
+    cashbackPercentual: Number(data.cashback_percentual ?? 5),
+    cashbackValor: Number(data.cashback_valor ?? 0),
+    cashbackExpiraDias: Math.max(0, Number(data.cashback_expira_dias ?? 60)),
+    cashbackMinResgate: Math.max(0, Number(data.cashback_min_resgate ?? 0)),
   };
 
   programa.textoPremio = textoDoPremio(programa);
@@ -106,4 +113,125 @@ export async function contabilizarPedido(
       ultimo_pedido: new Date(),
     })
     .eq("id", pedido.cliente_id);
+}
+
+// =====================================================================
+// CASHBACK
+// =====================================================================
+
+/** Saldo de cashback do cliente (0 se expirado). */
+export async function getCashbackCliente(
+  clienteId: string,
+  restauranteId: string
+): Promise<{ saldo: number; expiraEm: string | null }> {
+  const { data } = await supabaseAdmin
+    .from("cliente_fidelidade")
+    .select("cashback_saldo, cashback_expira_em")
+    .eq("cliente_id", clienteId)
+    .eq("restaurante_id", restauranteId)
+    .limit(1)
+    .maybeSingle();
+
+  const expiraEm: string | null = data?.cashback_expira_em ?? null;
+  let saldo = Number(data?.cashback_saldo || 0);
+  // Expirou: trata como zero.
+  if (expiraEm && new Date(expiraEm).getTime() < Date.now()) saldo = 0;
+
+  return { saldo: Math.round(Math.max(saldo, 0) * 100) / 100, expiraEm };
+}
+
+/** Garante uma linha em cliente_fidelidade para o cliente/restaurante. */
+async function garantirLinhaFidelidade(clienteId: string, restauranteId: string) {
+  const { data } = await supabaseAdmin
+    .from("cliente_fidelidade")
+    .select("id")
+    .eq("cliente_id", clienteId)
+    .eq("restaurante_id", restauranteId)
+    .limit(1)
+    .maybeSingle();
+  if (data?.id) return data.id as string | number;
+
+  const { data: nova } = await supabaseAdmin
+    .from("cliente_fidelidade")
+    .insert({ cliente_id: clienteId, restaurante_id: restauranteId })
+    .select("id")
+    .single();
+  return nova?.id as string | number;
+}
+
+/**
+ * Debita (usa) cashback do cliente. Devolve quanto foi realmente debitado
+ * (nunca mais que o saldo válido). Usado ao criar o pedido.
+ */
+export async function debitarCashback(
+  clienteId: string,
+  restauranteId: string,
+  valor: number
+): Promise<number> {
+  if (!valor || valor <= 0) return 0;
+  const { saldo } = await getCashbackCliente(clienteId, restauranteId);
+  const usar = Math.round(Math.min(valor, saldo) * 100) / 100;
+  if (usar <= 0) return 0;
+
+  const id = await garantirLinhaFidelidade(clienteId, restauranteId);
+  await supabaseAdmin
+    .from("cliente_fidelidade")
+    .update({ cashback_saldo: Math.round((saldo - usar) * 100) / 100 })
+    .eq("id", id);
+  return usar;
+}
+
+/** Debita, do saldo do cliente, o cashback que o pedido usou (desconto_cashback). */
+export async function debitarCashbackDoPedido(pedidoId: string | number) {
+  const { data: pedido } = await supabaseAdmin
+    .from("pedidos")
+    .select("cliente_id, restaurante_id, desconto_cashback")
+    .eq("id", pedidoId)
+    .maybeSingle();
+  if (!pedido?.cliente_id) return;
+  const usado = Number(pedido.desconto_cashback || 0);
+  if (usado > 0) await debitarCashback(pedido.cliente_id, pedido.restaurante_id, usado);
+}
+
+/**
+ * Credita o cashback ganho num pedido pago. Idempotente: usa a flag
+ * cashback_creditado no pedido para não creditar duas vezes.
+ */
+export async function creditarCashback(pedidoId: string | number) {
+  const { data: pedido } = await supabaseAdmin
+    .from("pedidos")
+    .select("id, cliente_id, restaurante_id, subtotal, cashback_creditado")
+    .eq("id", pedidoId)
+    .maybeSingle();
+
+  if (!pedido?.cliente_id || pedido.cashback_creditado) return;
+
+  const programa = await getProgramaFidelidade(pedido.restaurante_id);
+  if (!programa?.cashbackAtivo) return;
+
+  const ganho = calcularCashback(programa, Number(pedido.subtotal || 0));
+  if (ganho <= 0) {
+    await supabaseAdmin.from("pedidos").update({ cashback_creditado: true }).eq("id", pedido.id);
+    return;
+  }
+
+  const { saldo } = await getCashbackCliente(pedido.cliente_id, pedido.restaurante_id);
+  const expiraEm =
+    programa.cashbackExpiraDias > 0
+      ? new Date(Date.now() + programa.cashbackExpiraDias * 24 * 60 * 60 * 1000).toISOString()
+      : null;
+
+  const id = await garantirLinhaFidelidade(pedido.cliente_id, pedido.restaurante_id);
+  await supabaseAdmin
+    .from("cliente_fidelidade")
+    .update({
+      cashback_saldo: Math.round((saldo + ganho) * 100) / 100,
+      cashback_expira_em: expiraEm,
+    })
+    .eq("id", id);
+
+  await supabaseAdmin
+    .from("pedidos")
+    .update({ cashback_creditado: true, cashback_ganho: ganho })
+    .eq("id", pedido.id);
 }

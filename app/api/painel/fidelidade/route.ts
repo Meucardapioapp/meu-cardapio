@@ -38,12 +38,26 @@ const esquema = z
     tipoPremio: z.enum(["dinheiro", "produto"]),
     valorDesconto: z.number().min(0).max(10000),
     premioDescricao: z.string().trim().max(80).optional().default(""),
+    // ----- Cashback -----
+    cashbackAtivo: z.boolean().optional().default(false),
+    cashbackTipo: z.enum(["percentual", "valor"]).optional().default("percentual"),
+    cashbackPercentual: z.number().min(0).max(100).optional().default(5),
+    cashbackValor: z.number().min(0).max(10000).optional().default(0),
+    cashbackExpiraDias: z.number().int().min(0).max(3650).optional().default(60),
+    cashbackMinResgate: z.number().min(0).max(10000).optional().default(0),
   })
-  .refine((d) => d.tipoPremio !== "dinheiro" || d.valorDesconto > 0, {
+  // As regras dos selos só valem quando os selos estão ligados.
+  .refine((d) => !d.ativo || d.tipoPremio !== "dinheiro" || d.valorDesconto > 0, {
     message: "Informe o valor do desconto.",
   })
-  .refine((d) => d.tipoPremio !== "produto" || d.premioDescricao.length >= 2, {
+  .refine((d) => !d.ativo || d.tipoPremio !== "produto" || d.premioDescricao.length >= 2, {
     message: "Escreva qual é o prêmio (ex.: 1 pizza doce).",
+  })
+  .refine((d) => !d.cashbackAtivo || d.cashbackTipo !== "percentual" || d.cashbackPercentual > 0, {
+    message: "Informe o percentual de cashback.",
+  })
+  .refine((d) => !d.cashbackAtivo || d.cashbackTipo !== "valor" || d.cashbackValor > 0, {
+    message: "Informe o valor de cashback.",
   });
 
 export async function PUT(req: NextRequest) {
@@ -71,6 +85,12 @@ export async function PUT(req: NextRequest) {
       tipo_premio: d.tipoPremio,
       valor_desconto: d.tipoPremio === "dinheiro" ? Math.round(d.valorDesconto * 100) / 100 : 0,
       premio_descricao: d.tipoPremio === "produto" ? d.premioDescricao : null,
+      cashback_ativo: d.cashbackAtivo,
+      cashback_tipo: d.cashbackTipo,
+      cashback_percentual: d.cashbackTipo === "percentual" ? d.cashbackPercentual : 0,
+      cashback_valor: d.cashbackTipo === "valor" ? Math.round(d.cashbackValor * 100) / 100 : 0,
+      cashback_expira_dias: d.cashbackExpiraDias,
+      cashback_min_resgate: Math.round(d.cashbackMinResgate * 100) / 100,
       updated_at: new Date().toISOString(),
     };
 

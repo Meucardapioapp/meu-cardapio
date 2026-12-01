@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { erroInterno, getDonoAutenticado, naoAutenticado } from "@/lib/server/auth";
+import { getEstadoAssinatura } from "@/lib/server/assinatura";
 import { limitar } from "@/lib/server/rate-limit";
+
+// Teto de produtos por conta (anti-abuso). Não atrapalha restaurante real;
+// trava quem tenta criar milhares de produtos numa conta de teste.
+const LIMITE_PRODUTOS_TRIAL = 50;
+const LIMITE_PRODUTOS_PAGO = 100;
 import { mensagemDeErroBanco } from "@/lib/server/erros";
 import { GRUPO_ADICIONAIS, chaveDoComplemento } from "@/lib/complementos";
 import { carregarComplementos, nomesPausados, temColunaPausado } from "@/lib/server/complementos";
@@ -26,7 +32,7 @@ const esquema = z.object({
   id: z.union([z.string().min(1).max(64), z.number()]).nullable().optional(),
   produto: z.object({
     nome: texto(150).min(1),
-    descricao: texto(2000).default(""),
+    descricao: texto(600).default(""),
     categoria: texto(150).min(1),
     preco: dinheiro,
     preco_antigo: dinheiro.nullable(),
@@ -63,10 +69,10 @@ const esquema = z.object({
             })
           )
           .min(1)
-          .max(200),
+          .max(60),
       })
     )
-    .max(30),
+    .max(10),
   adicionais: z
     .array(
       z.object({
@@ -76,7 +82,7 @@ const esquema = z.object({
         pausado: z.boolean().optional(),
       })
     )
-    .max(200),
+    .max(50),
 });
 
 type Corpo = z.infer<typeof esquema>;
@@ -216,6 +222,30 @@ export async function POST(req: NextRequest) {
 
     // ---------------- produto novo ----------------
     if (corpo.id == null || corpo.id === "") {
+      // Teto de produtos por conta (anti-abuso).
+      const { count: qtdProdutos } = await supabaseAdmin
+        .from("produtos")
+        .select("id", { count: "exact", head: true })
+        .eq("restaurante_id", restauranteId);
+      const estado = await getEstadoAssinatura(restauranteId);
+      const ehPago = estado?.status === "ativa";
+      const limiteProdutos = ehPago ? LIMITE_PRODUTOS_PAGO : LIMITE_PRODUTOS_TRIAL;
+      if ((qtdProdutos ?? 0) >= limiteProdutos) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "LIMITE_PRODUTOS",
+            trial: !ehPago,
+            limite: limiteProdutos,
+            limitePago: LIMITE_PRODUTOS_PAGO,
+            error: !ehPago
+              ? `Você atingiu o limite de ${limiteProdutos} produtos do período gratuito.`
+              : `Você atingiu o limite de ${limiteProdutos} produtos da sua conta.`,
+          },
+          { status: 403 }
+        );
+      }
+
       const { data: novo, error } = await supabaseAdmin
         .from("produtos")
         .insert({ ...dados, restaurante_id: restauranteId, destaque: "normal", ativo: true })
