@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/utils/apiFetch";
 import ConviteCelular from "../components/ConviteCelular";
+import EntregaIfood from "./EntregaIfood";
 import { supabase } from "@/lib/supabase";
 
 type Pedido = {
@@ -56,6 +57,9 @@ type Pedido = {
   motoboy_nome?: string | null;
   motoboy_enviado_em?: string | null;
   motoboy_saiu_em?: string | null;
+  entrega_ifood_id?: string | null;
+  entrega_ifood_status?: string | null;
+  entrega_ifood_pickup_code?: string | null;
 };
 
 type Motoboy = { id: string; nome: string; telefone: string; ativo: boolean; resumo: { emRota: number } };
@@ -810,6 +814,16 @@ export default function PedidosPage() {
                     </p>
                   )}
                 </section>
+              )}
+
+              {ehEntrega(selecionado) && (
+                <EntregaIfood
+                  pedido={selecionado}
+                  onAtualizar={(campos) => {
+                    setPedidos((lista) => lista.map((p) => (p.id === selecionado.id ? { ...p, ...campos } : p)));
+                    setSelecionado((atual) => (atual && atual.id === selecionado.id ? { ...atual, ...campos } : atual));
+                  }}
+                />
               )}
 
               <section className="bg-white rounded-2xl border p-4">
