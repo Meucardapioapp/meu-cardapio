@@ -104,6 +104,10 @@ export async function cotarEntrega(
   const url = `${SHIPPING}/merchants/${merchantId}/deliveryAvailabilities?${q.toString()}`;
   const r = await fetch(url, { headers: headersAuth(accessToken) });
 
+  if (r.status === 403) {
+    // Shipping ainda não liberado pelo iFood para esta loja (em homologação).
+    return { disponivel: false, valorFrete: null, tempoEstimadoMin: null, motivoIndisponivel: "Entrega iFood ainda em homologação para esta loja." };
+  }
   if (r.status === 404 || r.status === 422) {
     // iFood sem cobertura/entregador para o endereço
     return { disponivel: false, valorFrete: null, tempoEstimadoMin: null, motivoIndisponivel: "Sem entregador iFood disponível para este endereço." };
@@ -296,6 +300,9 @@ export async function cotarEntregaPedidoIfood(
 ): Promise<CotacaoEntrega> {
   const { accessToken } = await conexao(restauranteId);
   const r = await fetch(`${SHIPPING}/orders/${orderId}/deliveryAvailabilities`, { headers: headersAuth(accessToken) });
+  if (r.status === 403) {
+    return { disponivel: false, valorFrete: null, tempoEstimadoMin: null, motivoIndisponivel: "Entrega iFood ainda em homologação para esta loja." };
+  }
   if (r.status === 404 || r.status === 422) {
     return { disponivel: false, valorFrete: null, tempoEstimadoMin: null, motivoIndisponivel: "Sem entregador iFood disponível para este pedido." };
   }
