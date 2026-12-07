@@ -8,6 +8,4 @@ Sentry.init({
   enabled: !!process.env.NEXT_PUBLIC_SENTRY_DSN,
   // Amostra 10% das requisições para performance; o foco são os erros.
   tracesSampleRate: 0.1,
-  // Não envia dados pessoais (IP, cookies, corpo das requisições) para o Sentry.
-  sendDefaultPii: false,
 });
