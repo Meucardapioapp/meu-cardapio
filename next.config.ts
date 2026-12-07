@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs";
 
 // A Content-Security-Policy (CSP) é gerada no proxy.ts, com um nonce novo a
 // cada acesso (bem mais forte que uma CSP fixa). Aqui ficam só os cabeçalhos
@@ -31,4 +32,13 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Envolve o config com o Sentry (monitor de erros). O upload dos mapas de
+// código só acontece se SENTRY_AUTH_TOKEN existir — sem ele, o build segue
+// normal e os erros continuam sendo capturados (a DSN é lida em runtime).
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+  widenClientFileUpload: true,
+});

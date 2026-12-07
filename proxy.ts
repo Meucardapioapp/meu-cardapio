@@ -30,7 +30,7 @@ export function proxy(request: NextRequest) {
     `style-src 'self' 'unsafe-inline'`,
     `img-src 'self' data: blob: https:`,
     `font-src 'self' data:`,
-    `connect-src 'self' ${supabase} ${supabaseWs} https://api.pagar.me https://viacep.com.br https://servicodados.ibge.gov.br https://*.facebook.com https://*.facebook.net https://challenges.cloudflare.com`,
+    `connect-src 'self' ${supabase} ${supabaseWs} https://api.pagar.me https://viacep.com.br https://servicodados.ibge.gov.br https://*.facebook.com https://*.facebook.net https://challenges.cloudflare.com https://*.sentry.io`,
     `frame-src 'self' https://challenges.cloudflare.com https://www.facebook.com`,
     `frame-ancestors 'self'`,
     `object-src 'none'`,
