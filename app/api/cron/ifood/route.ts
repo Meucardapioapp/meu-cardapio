@@ -22,7 +22,15 @@ const CODIGOS_PEDIDO_NOVO = new Set(["PLC", "PLACED", "ORDER_PLACED"]);
  */
 export async function GET(req: NextRequest) {
   const segredo = process.env.CRON_SECRET;
-  if (segredo) {
+  if (!segredo) {
+    // Fail-closed: sem o segredo configurado, em produção a rota recusa TUDO
+    // (nunca fica aberta). A Vercel manda o Bearer sozinha quando CRON_SECRET
+    // está setado nas variáveis de ambiente. Em desenvolvimento local, segue.
+    if (process.env.NODE_ENV === "production") {
+      console.warn("[cron iFood] recusado: configure CRON_SECRET na Vercel para o robô funcionar.");
+      return NextResponse.json({ success: false, error: "não autorizado" }, { status: 401 });
+    }
+  } else {
     const auth = req.headers.get("authorization") || "";
     if (auth !== `Bearer ${segredo}`) {
       return NextResponse.json({ success: false, error: "não autorizado" }, { status: 401 });
