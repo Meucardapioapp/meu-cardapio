@@ -1,27 +1,10 @@
 import type { NextConfig } from "next";
 
-// Content-Security-Policy: trava a origem de scripts/frames (anti-XSS e
-// anti-clickjacking) permitindo só o que o app realmente usa — captcha
-// Cloudflare, mapa OpenStreetMap, Pagar.me, Supabase. Imagens e conexões
-// https/wss ficam liberadas (cobre mapas, storage e realtime sem quebrar).
-const csp = [
-  "default-src 'self'",
-  "base-uri 'self'",
-  "object-src 'none'",
-  "frame-ancestors 'self'",
-  "form-action 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com https://unpkg.com https://connect.facebook.net",
-  "style-src 'self' 'unsafe-inline' https://unpkg.com",
-  "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
-  "connect-src 'self' https: wss:",
-  "frame-src 'self' https://challenges.cloudflare.com",
-  "worker-src 'self' blob:",
-  "upgrade-insecure-requests",
-].join("; ");
-
+// A Content-Security-Policy (CSP) é gerada no proxy.ts, com um nonce novo a
+// cada acesso (bem mais forte que uma CSP fixa). Aqui ficam só os cabeçalhos
+// fixos de segurança — NÃO duplicar a CSP aqui, para não conflitar com a do
+// proxy.ts (que é a que vale nas páginas).
 const cabecalhosSeguranca = [
-  { key: "Content-Security-Policy", value: csp },
   // Força HTTPS por 2 anos
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   // Impede outro site de exibir o painel dentro de um iframe (clickjacking)
