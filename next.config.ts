@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 // A Content-Security-Policy (CSP) é gerada no proxy.ts, com um nonce novo a
 // cada acesso (bem mais forte que uma CSP fixa). Aqui ficam só os cabeçalhos
